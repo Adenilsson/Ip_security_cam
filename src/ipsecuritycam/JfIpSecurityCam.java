@@ -1,0 +1,458 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
+ */
+package ipsecuritycam;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import javax.swing.JFileChooser;
+import javax.swing.SwingUtilities;
+
+/**
+ *
+ * @author noslineda
+ */
+public class JfIpSecurityCam extends javax.swing.JFrame {
+    private volatile boolean gravando = true; // Controla a gravação ativa ou interrompida
+    private String porta="";
+    private int tempo=60;
+    private String dir="C:\\Users\\Public\\Videos\\ipSecurity-video";
+    private static Process process; // Variável para armazenar o processo
+    public String url = "192.168.15.78";
+    
+    public static void startRecording(int duracao, String data, String dir,String url) {
+        String videoUrl = "http://"+url+":8080/video"; //"http://192.168.15.78:8080/video";
+        // Obter data e hora atuais
+        
+        // Nome do arquivo com data e hora
+        String outputFilePath = dir + "/video_" + data + ".mp4";
+        // Duração da gravação em segundos (3600 segundos = 1 hora)
+        int duration = duracao;
+        // Comando FFmpeg
+        String command = String.format("ffmpeg -i %s -t %d -c copy %s", videoUrl, duration, outputFilePath);
+        try {
+            
+            //while(executeCommand(command, data)==false){
+                executeCommand(command, data);
+            //}
+            //System.out.println("Gravação concluída!");
+        } catch (IOException e) {
+            System.out.println("Erro ao gravar o vídeo: " + e.getMessage());
+        }
+    }
+    public void startContinuousRecording(int duracao, String dir, String url) {
+        while (gravando) { // Apenas grava se 'gravando' for true
+            LocalDateTime now = LocalDateTime.now();
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+            String formattedDateTime = now.format(formatter);
+
+            String videoUrl = "http://" + url + ":8080/video";
+            String outputFilePath = dir + "/video_" + formattedDateTime + ".mp4";
+            String command = String.format("ffmpeg -i %s -t %d -c copy %s", videoUrl, duracao, outputFilePath);
+
+            try {
+                executeCommand(command, formattedDateTime);
+                System.out.println("Gravação concluída! Verificando se deve continuar...");
+            } catch (IOException e) {
+                System.out.println("Erro ao gravar o vídeo: " + e.getMessage());
+            }
+
+        // Aguarda antes de iniciar a nova gravação
+            try {
+                Thread.sleep(5000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                System.out.println("Gravação interrompida.");
+                break;
+            }
+        }
+    }
+    public static boolean executeCommand(String command, String timer) throws IOException {
+        process = Runtime.getRuntime().exec(command); // Armazenar o processo
+        System.out.println("Inicio da Gravação: " + timer);
+        Thread outputThread = new Thread(() -> {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    System.out.println(line);
+                }
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        });
+        Thread errorThread = new Thread(() -> {
+            try (BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
+                String line;
+                while ((line = errorReader.readLine()) != null) {
+                    System.err.println(line);
+                }
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        });
+        outputThread.start();
+        errorThread.start();
+        try {
+            process.waitFor();
+            outputThread.join();
+            errorThread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Processo foi interrompido", e);
+        } finally {
+            if (process.isAlive()) {
+                process.destroy(); 
+            }
+        }
+        return true;
+    }
+    
+    // Método para finalizar a gravação
+    public static void stopRecording() {
+       
+        if (process != null) {
+            process.destroy();
+            System.out.println("Gravação finalizada.");
+        }
+    }
+    
+    /**
+     * Creates new form JfIpSecurityCam
+     */
+    public JfIpSecurityCam() {
+        initComponents();
+    }
+
+    /**
+     * This method is called from within the constructor to initialize the form.
+     * WARNING: Do NOT modify this code. The content of this method is always
+     * regenerated by the Form Editor.
+     */
+    @SuppressWarnings("unchecked")
+    // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
+    private void initComponents() {
+
+        jFileChooser1 = new javax.swing.JFileChooser();
+        jFileChooser2 = new javax.swing.JFileChooser();
+        jFileChooser3 = new javax.swing.JFileChooser();
+        jLabel1 = new javax.swing.JLabel();
+        jLabel2 = new javax.swing.JLabel();
+        input_url = new javax.swing.JTextField();
+        jLabel3 = new javax.swing.JLabel();
+        input_porta = new javax.swing.JTextField();
+        jLabel4 = new javax.swing.JLabel();
+        input_tempo = new javax.swing.JTextField();
+        btn_gravar = new javax.swing.JButton();
+        btn_para = new javax.swing.JButton();
+        jButton1 = new javax.swing.JButton();
+        diretorio = new javax.swing.JLabel();
+
+        setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+
+        jLabel1.setFont(new java.awt.Font("SansSerif", 1, 36)); // NOI18N
+        jLabel1.setForeground(new java.awt.Color(51, 51, 255));
+        jLabel1.setText("IP Security Camera");
+
+        jLabel2.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        jLabel2.setText("URL:");
+
+        input_url.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        input_url.setText("192.168.15.78");
+        input_url.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                input_urlActionPerformed(evt);
+            }
+        });
+
+        jLabel3.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        jLabel3.setText("Porta");
+
+        input_porta.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        input_porta.setText("8080");
+        input_porta.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                input_portaActionPerformed(evt);
+            }
+        });
+
+        jLabel4.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        jLabel4.setText("Tempo:");
+
+        input_tempo.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        input_tempo.setText("60");
+        input_tempo.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                input_tempoActionPerformed(evt);
+            }
+        });
+
+        btn_gravar.setBackground(new java.awt.Color(0, 204, 51));
+        btn_gravar.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        btn_gravar.setText("Iniciar Gravação");
+        btn_gravar.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btn_gravarActionPerformed(evt);
+            }
+        });
+
+        btn_para.setBackground(new java.awt.Color(255, 0, 0));
+        btn_para.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        btn_para.setText("Parar Gravação");
+        btn_para.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btn_paraActionPerformed(evt);
+            }
+        });
+
+        jButton1.setBackground(new java.awt.Color(153, 153, 255));
+        jButton1.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        jButton1.setText("Salvar video em:");
+        jButton1.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jButton1ActionPerformed(evt);
+            }
+        });
+
+        diretorio.setBackground(new java.awt.Color(255, 255, 255));
+        diretorio.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        diretorio.addAncestorListener(new javax.swing.event.AncestorListener() {
+            public void ancestorAdded(javax.swing.event.AncestorEvent evt) {
+                diretorioAncestorAdded(evt);
+            }
+            public void ancestorMoved(javax.swing.event.AncestorEvent evt) {
+            }
+            public void ancestorRemoved(javax.swing.event.AncestorEvent evt) {
+            }
+        });
+
+        javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+        getContentPane().setLayout(layout);
+        layout.setHorizontalGroup(
+            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(layout.createSequentialGroup()
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(layout.createSequentialGroup()
+                        .addGap(114, 114, 114)
+                        .addComponent(jLabel2)
+                        .addGap(18, 18, 18)
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING, false)
+                            .addGroup(layout.createSequentialGroup()
+                                .addComponent(btn_gravar, javax.swing.GroupLayout.PREFERRED_SIZE, 294, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                .addComponent(btn_para, javax.swing.GroupLayout.PREFERRED_SIZE, 295, javax.swing.GroupLayout.PREFERRED_SIZE))
+                            .addGroup(javax.swing.GroupLayout.Alignment.LEADING, layout.createSequentialGroup()
+                                .addComponent(input_url, javax.swing.GroupLayout.PREFERRED_SIZE, 275, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(32, 32, 32)
+                                .addComponent(jLabel3)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(input_porta, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(30, 30, 30)
+                                .addComponent(jLabel4)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(input_tempo, javax.swing.GroupLayout.PREFERRED_SIZE, 76, javax.swing.GroupLayout.PREFERRED_SIZE))
+                            .addGroup(javax.swing.GroupLayout.Alignment.LEADING, layout.createSequentialGroup()
+                                .addComponent(jButton1, javax.swing.GroupLayout.PREFERRED_SIZE, 180, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(18, 18, 18)
+                                .addComponent(diretorio, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))))
+                    .addGroup(layout.createSequentialGroup()
+                        .addGap(318, 318, 318)
+                        .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 338, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                .addContainerGap(124, Short.MAX_VALUE))
+        );
+        layout.setVerticalGroup(
+            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(layout.createSequentialGroup()
+                .addGap(29, 29, 29)
+                .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 82, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(36, 36, 36)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jLabel2)
+                    .addComponent(input_url, javax.swing.GroupLayout.PREFERRED_SIZE, 60, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel3)
+                    .addComponent(input_porta, javax.swing.GroupLayout.PREFERRED_SIZE, 59, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel4)
+                    .addComponent(input_tempo, javax.swing.GroupLayout.PREFERRED_SIZE, 60, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addGap(45, 45, 45)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jButton1, javax.swing.GroupLayout.PREFERRED_SIZE, 46, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(diretorio, javax.swing.GroupLayout.PREFERRED_SIZE, 46, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addGap(105, 105, 105)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(btn_para, javax.swing.GroupLayout.PREFERRED_SIZE, 65, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(btn_gravar, javax.swing.GroupLayout.PREFERRED_SIZE, 65, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addContainerGap(85, Short.MAX_VALUE))
+        );
+
+        pack();
+    }// </editor-fold>//GEN-END:initComponents
+
+    private void input_urlActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_input_urlActionPerformed
+        // TODO add your handling code here:
+        setUrl(input_url.getText());
+        System.out.println(getUrl());
+    }//GEN-LAST:event_input_urlActionPerformed
+
+    private void input_portaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_input_portaActionPerformed
+        // TODO add your handling code here:
+        setPorta(input_porta.getText());
+        System.out.println(getPorta());
+    }//GEN-LAST:event_input_portaActionPerformed
+
+    private void input_tempoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_input_tempoActionPerformed
+        // TODO add your handling code here:
+        String valor =input_tempo.getText();
+        setTempo(Integer.parseInt(valor));
+        System.out.println(getTempo());
+    }//GEN-LAST:event_input_tempoActionPerformed
+
+    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
+        // TODO add your handling code here:
+        SwingUtilities.invokeLater(() -> {
+            JFileChooser seletor = new JFileChooser();
+            seletor.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            seletor.setDialogTitle("Selecione o diretório para salvar os vídeos");
+
+            int escolha = seletor.showOpenDialog(null);
+            if (escolha == JFileChooser.APPROVE_OPTION) {
+                File diretorioSelecionado = seletor.getSelectedFile();
+                setDir(diretorioSelecionado.getAbsolutePath());
+                diretorio.setText(dir);
+                System.out.println("Diretório escolhido: " + diretorioSelecionado.getAbsolutePath());
+                System.out.println("Dir: "+ getDir());
+            } else {
+                System.out.println("Nenhum diretório selecionado.");
+            }
+        });
+       
+    }//GEN-LAST:event_jButton1ActionPerformed
+
+    private void diretorioAncestorAdded(javax.swing.event.AncestorEvent evt) {//GEN-FIRST:event_diretorioAncestorAdded
+        // TODO add your handling code here:
+        diretorio.setText(dir);
+    }//GEN-LAST:event_diretorioAncestorAdded
+    
+    private void btn_gravarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btn_gravarActionPerformed
+        gravando = true; // Retoma a gravação contínua
+        new Thread(() -> startContinuousRecording(getTempo(), getDir(), url)).start(); // Inicia a gravação em uma thread separada
+
+        
+        /*int duracao = this.getTempo();
+        
+        System.out.println(duracao);
+        LocalDateTime now = LocalDateTime.now();
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+        String formattedDateTime = now.format(formatter);
+        this.startContinuousRecording(duracao,dir,url);
+        */
+        //this.startRecording(duracao, formattedDateTime,this.dir, this.url);
+        /*
+        try {
+            Thread.sleep(3600000); // Espera 1 hora (3600000 ms)
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.out.println("Thread foi interrompida.");
+        }*/
+
+    }//GEN-LAST:event_btn_gravarActionPerformed
+
+    private void btn_paraActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btn_paraActionPerformed
+        gravando = false; // Interrompe a gravação contínua
+        System.out.println("Gravação parada.");
+
+    }//GEN-LAST:event_btn_paraActionPerformed
+
+    /**
+     * @param args the command line arguments
+     */
+    public static void main(String args[]) {
+        /* Set the Nimbus look and feel */
+        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
+        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
+         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
+         */
+       
+       
+
+        try {
+            
+            for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
+                if ("Nimbus".equals(info.getName())) {
+                    javax.swing.UIManager.setLookAndFeel(info.getClassName());
+                    break;
+                }
+            }
+        } catch (ClassNotFoundException ex) {
+            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        } catch (InstantiationException ex) {
+            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        } catch (IllegalAccessException ex) {
+            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        } catch (javax.swing.UnsupportedLookAndFeelException ex) {
+            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        }
+        //</editor-fold>
+        
+        /* Create and display the form */
+        java.awt.EventQueue.invokeLater(new Runnable() {
+            public void run() {
+                new JfIpSecurityCam().setVisible(true);
+            }
+        });
+    }
+
+    public String getDir() {
+        return this.dir;
+    }
+
+    public void setDir(String dir) {
+        this.dir = dir;
+    }
+    
+    public String getUrl() {
+        return this.url;
+    }
+
+    public void setUrl(String url) {
+        this.url = url;
+    }
+
+    public String getPorta() {
+        return this.porta;
+    }
+
+    public void setPorta(String porta) {
+        this.porta = porta;
+    }
+
+    public int getTempo() {
+        return this.tempo;
+    }
+
+    public void setTempo(int tempo) {
+        this.tempo = tempo;
+    }
+
+    
+    
+    // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JButton btn_gravar;
+    private javax.swing.JButton btn_para;
+    private javax.swing.JLabel diretorio;
+    private javax.swing.JTextField input_porta;
+    private javax.swing.JTextField input_tempo;
+    private javax.swing.JTextField input_url;
+    private javax.swing.JButton jButton1;
+    private javax.swing.JFileChooser jFileChooser1;
+    private javax.swing.JFileChooser jFileChooser2;
+    private javax.swing.JFileChooser jFileChooser3;
+    private javax.swing.JLabel jLabel1;
+    private javax.swing.JLabel jLabel2;
+    private javax.swing.JLabel jLabel3;
+    private javax.swing.JLabel jLabel4;
+    // End of variables declaration//GEN-END:variables
+}
