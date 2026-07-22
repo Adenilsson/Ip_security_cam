@@ -10,7 +10,10 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.JFileChooser;
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 /**
@@ -18,42 +21,41 @@ import javax.swing.SwingUtilities;
  * @author noslineda
  */
 public class JfIpSecurityCam extends javax.swing.JFrame {
-    private volatile boolean gravando = true; // Controla a gravação ativa ou interrompida
+    private volatile boolean gravando = false; // Controla se a gravação contínua está ativa
     private String porta="";
     private int tempo=60;
     private String dir="C:\\Users\\Public\\Videos\\ipSecurity-video";
     private static Process process; // Variável para armazenar o processo
+    private Thread recordingThread; // Thread da gravação contínua em andamento
     public String url = "192.168.15.78";
-    
-    public static void startRecording(int duracao, String data, String dir,String url) {
-        String videoUrl = "http://"+url+":8080/video"; //"http://192.168.15.78:8080/video";
-        // Obter data e hora atuais
-        
-        // Nome do arquivo com data e hora
-        String outputFilePath = dir + "/video_" + data + ".mp4";
-        // Duração da gravação em segundos (3600 segundos = 1 hora)
-        int duration = duracao;
-        // Comando FFmpeg
-        String command = String.format("ffmpeg -i %s -t %d -c copy %s", videoUrl, duration, outputFilePath);
-        try {
-            
-            //while(executeCommand(command, data)==false){
-                executeCommand(command, data);
-            //}
-            //System.out.println("Gravação concluída!");
-        } catch (IOException e) {
-            System.out.println("Erro ao gravar o vídeo: " + e.getMessage());
-        }
+
+    private static String buildVideoUrl(String url, String porta) {
+        String portaEfetiva = (porta == null || porta.trim().isEmpty()) ? "8080" : porta.trim();
+        return "http://" + url + ":" + portaEfetiva + "/video";
     }
+
+    private static List<String> buildFfmpegCommand(String videoUrl, int duration, String outputFilePath) {
+        List<String> command = new ArrayList<>();
+        command.add("ffmpeg");
+        command.add("-i");
+        command.add(videoUrl);
+        command.add("-t");
+        command.add(String.valueOf(duration));
+        command.add("-c");
+        command.add("copy");
+        command.add(outputFilePath);
+        return command;
+    }
+
     public void startContinuousRecording(int duracao, String dir, String url) {
         while (gravando) { // Apenas grava se 'gravando' for true
             LocalDateTime now = LocalDateTime.now();
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
             String formattedDateTime = now.format(formatter);
 
-            String videoUrl = "http://" + url + ":8080/video";
-            String outputFilePath = dir + "/video_" + formattedDateTime + ".mp4";
-            String command = String.format("ffmpeg -i %s -t %d -c copy %s", videoUrl, duracao, outputFilePath);
+            String videoUrl = buildVideoUrl(url, getPorta());
+            String outputFilePath = dir + File.separator + "video_" + formattedDateTime + ".mp4";
+            List<String> command = buildFfmpegCommand(videoUrl, duracao, outputFilePath);
 
             try {
                 executeCommand(command, formattedDateTime);
@@ -62,6 +64,9 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
                 System.out.println("Erro ao gravar o vídeo: " + e.getMessage());
             }
 
+            if (!gravando) {
+                break;
+            }
         // Aguarda antes de iniciar a nova gravação
             try {
                 Thread.sleep(5000);
@@ -72,8 +77,8 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
             }
         }
     }
-    public static boolean executeCommand(String command, String timer) throws IOException {
-        process = Runtime.getRuntime().exec(command); // Armazenar o processo
+    public static boolean executeCommand(List<String> command, String timer) throws IOException {
+        process = new ProcessBuilder(command).start(); // Armazenar o processo
         System.out.println("Inicio da Gravação: " + timer);
         Thread outputThread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
@@ -126,6 +131,7 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
      */
     public JfIpSecurityCam() {
         initComponents();
+        btn_para.setEnabled(false);
     }
 
     /**
@@ -305,9 +311,14 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
 
     private void input_tempoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_input_tempoActionPerformed
         // TODO add your handling code here:
-        String valor =input_tempo.getText();
-        setTempo(Integer.parseInt(valor));
-        System.out.println(getTempo());
+        String valor = input_tempo.getText();
+        try {
+            setTempo(Integer.parseInt(valor.trim()));
+            System.out.println(getTempo());
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Tempo inválido. Informe um número inteiro de segundos.", "Valor inválido", JOptionPane.ERROR_MESSAGE);
+            input_tempo.setText(String.valueOf(getTempo()));
+        }
     }//GEN-LAST:event_input_tempoActionPerformed
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
@@ -337,73 +348,29 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     }//GEN-LAST:event_diretorioAncestorAdded
     
     private void btn_gravarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btn_gravarActionPerformed
+        if (recordingThread != null && recordingThread.isAlive()) {
+            System.out.println("Gravação já está em andamento.");
+            return;
+        }
         gravando = true; // Retoma a gravação contínua
-        new Thread(() -> startContinuousRecording(getTempo(), getDir(), url)).start(); // Inicia a gravação em uma thread separada
-
-        
-        /*int duracao = this.getTempo();
-        
-        System.out.println(duracao);
-        LocalDateTime now = LocalDateTime.now();
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
-        String formattedDateTime = now.format(formatter);
-        this.startContinuousRecording(duracao,dir,url);
-        */
-        //this.startRecording(duracao, formattedDateTime,this.dir, this.url);
-        /*
-        try {
-            Thread.sleep(3600000); // Espera 1 hora (3600000 ms)
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            System.out.println("Thread foi interrompida.");
-        }*/
-
+        btn_gravar.setEnabled(false);
+        btn_para.setEnabled(true);
+        recordingThread = new Thread(() -> {
+            startContinuousRecording(getTempo(), getDir(), url);
+            SwingUtilities.invokeLater(() -> {
+                btn_gravar.setEnabled(true);
+                btn_para.setEnabled(false);
+            });
+        });
+        recordingThread.start(); // Inicia a gravação em uma thread separada
     }//GEN-LAST:event_btn_gravarActionPerformed
 
     private void btn_paraActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btn_paraActionPerformed
         gravando = false; // Interrompe a gravação contínua
+        stopRecording(); // Encerra imediatamente o processo do FFmpeg em andamento
         System.out.println("Gravação parada.");
 
     }//GEN-LAST:event_btn_paraActionPerformed
-
-    /**
-     * @param args the command line arguments
-     */
-    public static void main(String args[]) {
-        /* Set the Nimbus look and feel */
-        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
-        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
-         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
-         */
-       
-       
-
-        try {
-            
-            for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
-                if ("Nimbus".equals(info.getName())) {
-                    javax.swing.UIManager.setLookAndFeel(info.getClassName());
-                    break;
-                }
-            }
-        } catch (ClassNotFoundException ex) {
-            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        } catch (InstantiationException ex) {
-            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        } catch (IllegalAccessException ex) {
-            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        } catch (javax.swing.UnsupportedLookAndFeelException ex) {
-            java.util.logging.Logger.getLogger(JfIpSecurityCam.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        }
-        //</editor-fold>
-        
-        /* Create and display the form */
-        java.awt.EventQueue.invokeLater(new Runnable() {
-            public void run() {
-                new JfIpSecurityCam().setVisible(true);
-            }
-        });
-    }
 
     public String getDir() {
         return this.dir;

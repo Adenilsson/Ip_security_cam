@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C \"c:\\\\Users\\\\Adenilson\\\\Documents\\\\Ip_security_cam\" ls-files)",
+      "Read(//c//**)",
+      "Read(//c/Program Files/**)",
+      "Read(//c/Users/Adenilson/**)",
+      "Bash(git -C \"c:\\\\Users\\\\Adenilson\\\\Documents\\\\Ip_security_cam\" diff --stat)"
+    ]
+  }
+}
