@@ -23,15 +23,19 @@ import javax.swing.SwingUtilities;
 public class JfIpSecurityCam extends javax.swing.JFrame {
     private volatile boolean gravando = false; // Controla se a gravação contínua está ativa
     private String porta="";
+    private String token="";
     private int tempo=60;
     private String dir="C:\\Users\\Public\\Videos\\ipSecurity-video";
     private static Process process; // Variável para armazenar o processo
     private Thread recordingThread; // Thread da gravação contínua em andamento
-    public String url = "192.168.15.78";
+    public String url = "192.168.15.4";
 
-    private static String buildVideoUrl(String url, String porta) {
+    private static String buildVideoUrl(String url, String porta, String token) {
         String portaEfetiva = (porta == null || porta.trim().isEmpty()) ? "8080" : porta.trim();
-        return "http://" + url + ":" + portaEfetiva + "/video";
+        if (token == null || token.trim().isEmpty()) {
+            return "http://" + url + ":" + portaEfetiva + "/video";
+        }
+        return "http://" + url + ":" + portaEfetiva + "/?token=" + token.trim();
     }
 
     private static List<String> buildFfmpegCommand(String videoUrl, int duration, String outputFilePath) {
@@ -53,7 +57,7 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
             String formattedDateTime = now.format(formatter);
 
-            String videoUrl = buildVideoUrl(url, getPorta());
+            String videoUrl = buildVideoUrl(url, getPorta(), getToken());
             String outputFilePath = dir + File.separator + "video_" + formattedDateTime + ".mp4";
             List<String> command = buildFfmpegCommand(videoUrl, duracao, outputFilePath);
 
@@ -153,6 +157,8 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         input_porta = new javax.swing.JTextField();
         jLabel4 = new javax.swing.JLabel();
         input_tempo = new javax.swing.JTextField();
+        jLabel5 = new javax.swing.JLabel();
+        input_token = new javax.swing.JTextField();
         btn_gravar = new javax.swing.JButton();
         btn_para = new javax.swing.JButton();
         jButton1 = new javax.swing.JButton();
@@ -194,6 +200,16 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         input_tempo.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 input_tempoActionPerformed(evt);
+            }
+        });
+
+        jLabel5.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        jLabel5.setText("Token:");
+
+        input_token.setFont(new java.awt.Font("SansSerif", 0, 24)); // NOI18N
+        input_token.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                input_tokenActionPerformed(evt);
             }
         });
 
@@ -260,7 +276,11 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
                                 .addGap(30, 30, 30)
                                 .addComponent(jLabel4)
                                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(input_tempo, javax.swing.GroupLayout.PREFERRED_SIZE, 76, javax.swing.GroupLayout.PREFERRED_SIZE))
+                                .addComponent(input_tempo, javax.swing.GroupLayout.PREFERRED_SIZE, 76, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(30, 30, 30)
+                                .addComponent(jLabel5)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(input_token, javax.swing.GroupLayout.PREFERRED_SIZE, 150, javax.swing.GroupLayout.PREFERRED_SIZE))
                             .addGroup(javax.swing.GroupLayout.Alignment.LEADING, layout.createSequentialGroup()
                                 .addComponent(jButton1, javax.swing.GroupLayout.PREFERRED_SIZE, 180, javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addGap(18, 18, 18)
@@ -282,7 +302,9 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
                     .addComponent(jLabel3)
                     .addComponent(input_porta, javax.swing.GroupLayout.PREFERRED_SIZE, 59, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(jLabel4)
-                    .addComponent(input_tempo, javax.swing.GroupLayout.PREFERRED_SIZE, 60, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addComponent(input_tempo, javax.swing.GroupLayout.PREFERRED_SIZE, 60, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel5)
+                    .addComponent(input_token, javax.swing.GroupLayout.PREFERRED_SIZE, 60, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addGap(45, 45, 45)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jButton1, javax.swing.GroupLayout.PREFERRED_SIZE, 46, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -308,6 +330,12 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         setPorta(input_porta.getText());
         System.out.println(getPorta());
     }//GEN-LAST:event_input_portaActionPerformed
+
+    private void input_tokenActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_input_tokenActionPerformed
+        // TODO add your handling code here:
+        setToken(input_token.getText());
+        System.out.println(getToken());
+    }//GEN-LAST:event_input_tokenActionPerformed
 
     private void input_tempoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_input_tempoActionPerformed
         // TODO add your handling code here:
@@ -396,6 +424,14 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         this.porta = porta;
     }
 
+    public String getToken() {
+        return this.token;
+    }
+
+    public void setToken(String token) {
+        this.token = token;
+    }
+
     public int getTempo() {
         return this.tempo;
     }
@@ -412,6 +448,7 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     private javax.swing.JLabel diretorio;
     private javax.swing.JTextField input_porta;
     private javax.swing.JTextField input_tempo;
+    private javax.swing.JTextField input_token;
     private javax.swing.JTextField input_url;
     private javax.swing.JButton jButton1;
     private javax.swing.JFileChooser jFileChooser1;
@@ -421,5 +458,6 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
     private javax.swing.JLabel jLabel4;
+    private javax.swing.JLabel jLabel5;
     // End of variables declaration//GEN-END:variables
 }
