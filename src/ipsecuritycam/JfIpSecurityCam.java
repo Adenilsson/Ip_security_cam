@@ -13,6 +13,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JFileChooser;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -41,10 +44,14 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     private static List<String> buildFfmpegCommand(String videoUrl, int duration, String outputFilePath) {
         List<String> command = new ArrayList<>();
         command.add("ffmpeg");
-        command.add("-i");
-        command.add(videoUrl);
+        // "-t" antes do "-i" limita o tempo de LEITURA do stream de entrada.
+        // Streams de câmeras IP (MJPEG/HTTP) geralmente não têm timestamps confiáveis,
+        // então "-t" como opção de saída (depois do "-i") é ignorado e a gravação
+        // nunca corta no tempo configurado.
         command.add("-t");
         command.add(String.valueOf(duration));
+        command.add("-i");
+        command.add(videoUrl);
         command.add("-c");
         command.add("copy");
         command.add(outputFilePath);
@@ -136,6 +143,45 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     public JfIpSecurityCam() {
         initComponents();
         btn_para.setEnabled(false);
+        setJMenuBar(criarMenuBar());
+    }
+
+    private JMenuBar criarMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
+        JMenu menuOpcoes = new JMenu("Opções");
+
+        JMenuItem itemConfiguracoes = new JMenuItem("Configurações");
+        itemConfiguracoes.addActionListener(e -> abrirConfiguracoes());
+        menuOpcoes.add(itemConfiguracoes);
+
+        JMenuItem itemVideos = new JMenuItem("Vídeos Salvos");
+        itemVideos.addActionListener(e -> abrirVideosSalvos());
+        menuOpcoes.add(itemVideos);
+
+        menuBar.add(menuOpcoes);
+        return menuBar;
+    }
+
+    private void abrirConfiguracoes() {
+        ConfigDialog dialog = new ConfigDialog(this, this);
+        dialog.setVisible(true);
+    }
+
+    private void abrirVideosSalvos() {
+        VideoListFrame frame = new VideoListFrame(getDir());
+        frame.setVisible(true);
+    }
+
+    /**
+     * Atualiza os campos exibidos na tela principal após uma alteração feita
+     * pela tela de Configurações.
+     */
+    void sincronizarCamposComEstado() {
+        input_url.setText(getUrl());
+        input_porta.setText(getPorta());
+        input_token.setText(getToken());
+        input_tempo.setText(String.valueOf(getTempo()));
+        diretorio.setText(getDir());
     }
 
     /**
@@ -378,6 +424,16 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     private void btn_gravarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btn_gravarActionPerformed
         if (recordingThread != null && recordingThread.isAlive()) {
             System.out.println("Gravação já está em andamento.");
+            return;
+        }
+        setUrl(input_url.getText());
+        setPorta(input_porta.getText());
+        setToken(input_token.getText());
+        try {
+            setTempo(Integer.parseInt(input_tempo.getText().trim()));
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Tempo inválido. Informe um número inteiro de segundos.", "Valor inválido", JOptionPane.ERROR_MESSAGE);
+            input_tempo.setText(String.valueOf(getTempo()));
             return;
         }
         gravando = true; // Retoma a gravação contínua
