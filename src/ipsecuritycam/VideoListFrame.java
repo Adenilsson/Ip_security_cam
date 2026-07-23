@@ -72,6 +72,7 @@ public class VideoListFrame extends JFrame {
         this.gravador = gravador;
         this.cameras = gravador.listarCameras();
         setTitle("Vídeos Salvos");
+        aplicarIcone();
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1000, 650);
         setLocationRelativeTo(null);
@@ -94,6 +95,13 @@ public class VideoListFrame extends JFrame {
         // então atualiza o indicador periodicamente enquanto a janela está aberta.
         timerStatus = new Timer(2000, e -> atualizarStatusGravacao());
         timerStatus.start();
+    }
+
+    private void aplicarIcone() {
+        java.net.URL iconUrl = getClass().getResource("/ipsecuritycam/resources/icon.png");
+        if (iconUrl != null) {
+            setIconImage(new javax.swing.ImageIcon(iconUrl).getImage());
+        }
     }
 
     private JMenuBar criarMenuBar() {

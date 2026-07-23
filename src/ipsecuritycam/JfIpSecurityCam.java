@@ -99,10 +99,27 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         prefs().put(PREF_DIR, dir == null ? "" : dir);
     }
 
+    // Cache em memória: única fonte de verdade das câmeras durante a execução. Sem isso,
+    // cada tela (VideoListFrame, CameraManagerDialog) que chamasse listarCameras() receberia
+    // objetos Camera diferentes para a "mesma" câmera - e o estado de gravação (thread/processo,
+    // que vive dentro do objeto Camera) de uma tela ficaria invisível para a outra, fazendo os
+    // botões de iniciar/parar parecerem não fazer nada.
+    private List<Camera> cameras;
+
     /**
-     * @return todas as câmeras configuradas (persistidas de execuções anteriores), ordenadas por nome.
+     * @return a lista de câmeras configuradas - sempre a mesma lista e as mesmas instâncias
+     * de {@link Camera} durante toda a execução, carregada da configuração salva na primeira
+     * chamada. Iniciar/parar a gravação de uma câmera aqui é visto por qualquer tela que use
+     * esta mesma lista.
      */
     public List<Camera> listarCameras() {
+        if (cameras == null) {
+            cameras = carregarCamerasSalvas();
+        }
+        return cameras;
+    }
+
+    private List<Camera> carregarCamerasSalvas() {
         List<Camera> lista = new ArrayList<>();
         try {
             Preferences camerasNode = prefs().node(NODE_CAMERAS);
@@ -131,7 +148,8 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     }
 
     /**
-     * Persiste os dados de uma câmera (nova ou existente, identificada por {@link Camera#getId()}).
+     * Persiste os dados de uma câmera (nova ou existente, identificada por {@link Camera#getId()})
+     * e garante que ela esteja na lista em memória usada por todas as telas.
      */
     public void salvarCamera(Camera c) {
         Preferences n = prefs().node(NODE_CAMERAS).node(c.getId());
@@ -140,10 +158,16 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         n.put("porta", c.getPorta() == null ? "" : c.getPorta());
         n.put("token", c.getToken() == null ? "" : c.getToken());
         n.putInt("tempo", c.getTempo());
+
+        List<Camera> lista = listarCameras();
+        if (!lista.contains(c)) {
+            lista.add(c);
+        }
+        lista.sort(Comparator.comparing(Camera::getNome, String.CASE_INSENSITIVE_ORDER));
     }
 
     /**
-     * Remove a configuração salva de uma câmera. Não afeta os vídeos já gravados.
+     * Remove a configuração salva de uma câmera (e da lista em memória). Não afeta os vídeos já gravados.
      */
     public void removerCamera(Camera c) {
         try {
@@ -151,6 +175,7 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
         } catch (BackingStoreException e) {
             System.out.println("Erro ao remover câmera: " + e.getMessage());
         }
+        listarCameras().remove(c);
     }
 
     // Mantido apenas para o formulário legado (nunca exibido) ainda compilar;

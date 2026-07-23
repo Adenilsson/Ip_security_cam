@@ -19,6 +19,25 @@ import java.util.List;
  */
 public class Camera {
 
+    // No instalador, o ffmpeg.exe fica empacotado junto do app (pasta "ffmpeg/bin"
+    // ao lado do .jar); em execução a partir do código-fonte (sem instalador), cai
+    // para "ffmpeg" simples, dependendo do PATH do sistema como antes.
+    private static final String CAMINHO_FFMPEG = resolverCaminhoFfmpeg();
+
+    private static String resolverCaminhoFfmpeg() {
+        try {
+            File jarOuClasses = new File(Camera.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            File dirDoApp = jarOuClasses.isFile() ? jarOuClasses.getParentFile() : jarOuClasses;
+            File ffmpegEmpacotado = new File(dirDoApp, "ffmpeg" + File.separator + "bin" + File.separator + "ffmpeg.exe");
+            if (ffmpegEmpacotado.isFile()) {
+                return ffmpegEmpacotado.getAbsolutePath();
+            }
+        } catch (Exception ignored) {
+            // segue para o fallback abaixo
+        }
+        return "ffmpeg";
+    }
+
     private final String id;
     private String nome = "";
     private String url = "";
@@ -95,8 +114,20 @@ public class Camera {
     }
 
     private String buildVideoUrl() {
+        return buildUrl("/video");
+    }
+
+    /**
+     * URL do stream de áudio (AAC/ADTS bruto) desta câmera, servido separadamente
+     * do vídeo (endpoint "/audio").
+     */
+    private String buildAudioUrl() {
+        return buildUrl("/audio");
+    }
+
+    private String buildUrl(String caminho) {
         String portaEfetiva = (porta == null || porta.trim().isEmpty()) ? "8080" : porta.trim();
-        String base = "http://" + url + ":" + portaEfetiva + "/video";
+        String base = "http://" + url + ":" + portaEfetiva + caminho;
         if (token == null || token.trim().isEmpty()) {
             return base;
         }
@@ -156,8 +187,9 @@ public class Camera {
             String formattedDateTime = now.format(formatter);
 
             String videoUrl = buildVideoUrl();
+            String audioUrl = buildAudioUrl();
             String outputFilePath = pastaDestino + File.separator + "video_" + formattedDateTime + ".mp4";
-            List<String> command = buildFfmpegCommand(videoUrl, tempo, outputFilePath);
+            List<String> command = buildFfmpegCommand(videoUrl, audioUrl, tempo, outputFilePath);
 
             try {
                 executarComando(command);
@@ -179,19 +211,36 @@ public class Camera {
         }
     }
 
-    private static List<String> buildFfmpegCommand(String videoUrl, int duration, String outputFilePath) {
+    private static List<String> buildFfmpegCommand(String videoUrl, String audioUrl, int duration, String outputFilePath) {
         List<String> command = new ArrayList<>();
-        command.add("ffmpeg");
-        // "-t" antes do "-i" limita o tempo de LEITURA do stream de entrada.
+        command.add(CAMINHO_FFMPEG);
+        // "-t" antes do "-i" limita o tempo de LEITURA de cada stream de entrada.
         // Streams de câmeras IP (MJPEG/HTTP) geralmente não têm timestamps confiáveis,
-        // então "-t" como opção de saída (depois do "-i") é ignorado e a gravação
+        // então "-t" como opção de saída (depois do último "-i") é ignorado e a gravação
         // nunca corta no tempo configurado.
         command.add("-t");
         command.add(String.valueOf(duration));
         command.add("-i");
         command.add(videoUrl);
-        command.add("-c");
+        // Áudio vem de um endpoint HTTP separado (stream bruto AAC/ADTS): "-f aac"
+        // evita depender da autodetecção de formato do ffmpeg nesse stream ao vivo.
+        command.add("-f");
+        command.add("aac");
+        command.add("-t");
+        command.add(String.valueOf(duration));
+        command.add("-i");
+        command.add(audioUrl);
+        command.add("-map");
+        command.add("0:v:0");
+        command.add("-map");
+        command.add("1:a:0");
+        command.add("-c:v");
         command.add("copy");
+        command.add("-c:a");
+        command.add("copy");
+        // Encerra quando o mais curto dos dois streams terminar, evitando que a
+        // gravação fique "pendurada" se um dos dois falhar antes do outro.
+        command.add("-shortest");
         command.add(outputFilePath);
         return command;
     }
