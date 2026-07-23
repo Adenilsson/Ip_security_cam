@@ -11,7 +11,10 @@ import java.io.InputStreamReader;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
+import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -34,57 +37,131 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     public String url = "192.168.15.4";
 
     private static final String PREF_DIR = "dir";
-    private static final String PREF_URL = "url";
-    private static final String PREF_PORTA = "porta";
-    private static final String PREF_TOKEN = "token";
-    private static final String PREF_TEMPO = "tempo";
+    private static final String NODE_CAMERAS = "cameras";
 
     private static Preferences prefs() {
         return Preferences.userNodeForPackage(JfIpSecurityCam.class);
     }
 
     /**
-     * @return true se já existe uma pasta de vídeos configurada.
+     * @return true se já existe uma pasta base de vídeos configurada.
      */
     public boolean isConfigurado() {
         return dir != null && !dir.trim().isEmpty();
     }
 
     /**
-     * Carrega a configuração salva de uma execução anterior, se existir.
+     * Carrega a pasta base salva de uma execução anterior, se existir.
      * Se nunca foi configurado, o estado permanece com {@link #isConfigurado()} retornando false.
      */
     public void carregarConfiguracaoSalva() {
-        Preferences p = prefs();
-        String dirSalvo = p.get(PREF_DIR, "");
+        String dirSalvo = prefs().get(PREF_DIR, "");
         if (dirSalvo == null || dirSalvo.trim().isEmpty()) {
             return;
         }
         this.dir = dirSalvo;
-        this.url = p.get(PREF_URL, this.url);
-        this.porta = p.get(PREF_PORTA, this.porta);
-        this.token = p.get(PREF_TOKEN, this.token);
-        this.tempo = p.getInt(PREF_TEMPO, this.tempo);
+        migrarCameraUnicaSeNecessario();
     }
 
     /**
-     * Persiste a configuração atual para ser reaproveitada na próxima execução.
+     * Versões anteriores desta aplicação suportavam apenas uma câmera, com URL/porta/
+     * token/tempo salvos direto nesta classe. Se ainda existir essa configuração antiga
+     * e nenhuma câmera já tiver sido migrada, cria uma câmera "Câmera 1" com esses dados
+     * para que o usuário não perca a configuração feita antes do suporte a múltiplas câmeras.
      */
-    public void salvarConfiguracao() {
+    private void migrarCameraUnicaSeNecessario() {
         Preferences p = prefs();
-        p.put(PREF_DIR, dir == null ? "" : dir);
-        p.put(PREF_URL, url == null ? "" : url);
-        p.put(PREF_PORTA, porta == null ? "" : porta);
-        p.put(PREF_TOKEN, token == null ? "" : token);
-        p.putInt(PREF_TEMPO, tempo);
+        try {
+            if (p.node(NODE_CAMERAS).childrenNames().length > 0) {
+                return;
+            }
+        } catch (BackingStoreException e) {
+            return;
+        }
+        String urlAntiga = p.get("url", "");
+        if (urlAntiga.trim().isEmpty()) {
+            return;
+        }
+        Camera migrada = new Camera(novoIdCamera());
+        migrada.setNome("Câmera 1");
+        migrada.setUrl(urlAntiga);
+        migrada.setPorta(p.get("porta", ""));
+        migrada.setToken(p.get("token", ""));
+        migrada.setTempo(p.getInt("tempo", 60));
+        salvarCamera(migrada);
+        System.out.println("Configuração de câmera única migrada para \"Câmera 1\".");
     }
 
+    /**
+     * Persiste a pasta base atual para ser reaproveitada na próxima execução.
+     */
+    public void salvarConfiguracao() {
+        prefs().put(PREF_DIR, dir == null ? "" : dir);
+    }
+
+    /**
+     * @return todas as câmeras configuradas (persistidas de execuções anteriores), ordenadas por nome.
+     */
+    public List<Camera> listarCameras() {
+        List<Camera> lista = new ArrayList<>();
+        try {
+            Preferences camerasNode = prefs().node(NODE_CAMERAS);
+            for (String id : camerasNode.childrenNames()) {
+                Preferences n = camerasNode.node(id);
+                Camera c = new Camera(id);
+                c.setNome(n.get("nome", ""));
+                c.setUrl(n.get("url", ""));
+                c.setPorta(n.get("porta", ""));
+                c.setToken(n.get("token", ""));
+                c.setTempo(n.getInt("tempo", 60));
+                lista.add(c);
+            }
+        } catch (BackingStoreException e) {
+            System.out.println("Erro ao carregar câmeras: " + e.getMessage());
+        }
+        lista.sort(Comparator.comparing(Camera::getNome, String.CASE_INSENSITIVE_ORDER));
+        return lista;
+    }
+
+    /**
+     * @return um id novo, ainda não usado, para uma câmera nova.
+     */
+    public String novoIdCamera() {
+        return UUID.randomUUID().toString();
+    }
+
+    /**
+     * Persiste os dados de uma câmera (nova ou existente, identificada por {@link Camera#getId()}).
+     */
+    public void salvarCamera(Camera c) {
+        Preferences n = prefs().node(NODE_CAMERAS).node(c.getId());
+        n.put("nome", c.getNome() == null ? "" : c.getNome());
+        n.put("url", c.getUrl() == null ? "" : c.getUrl());
+        n.put("porta", c.getPorta() == null ? "" : c.getPorta());
+        n.put("token", c.getToken() == null ? "" : c.getToken());
+        n.putInt("tempo", c.getTempo());
+    }
+
+    /**
+     * Remove a configuração salva de uma câmera. Não afeta os vídeos já gravados.
+     */
+    public void removerCamera(Camera c) {
+        try {
+            prefs().node(NODE_CAMERAS).node(c.getId()).removeNode();
+        } catch (BackingStoreException e) {
+            System.out.println("Erro ao remover câmera: " + e.getMessage());
+        }
+    }
+
+    // Mantido apenas para o formulário legado (nunca exibido) ainda compilar;
+    // a URL de gravação de cada câmera agora é construída em Camera.java.
     private static String buildVideoUrl(String url, String porta, String token) {
         String portaEfetiva = (porta == null || porta.trim().isEmpty()) ? "8080" : porta.trim();
+        String base = "http://" + url + ":" + portaEfetiva + "/video";
         if (token == null || token.trim().isEmpty()) {
-            return "http://" + url + ":" + portaEfetiva + "/video";
+            return base;
         }
-        return "http://" + url + ":" + portaEfetiva + "/?token=" + token.trim();
+        return base + "?token=" + token.trim();
     }
 
     private static List<String> buildFfmpegCommand(String videoUrl, int duration, String outputFilePath) {
@@ -111,6 +188,7 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
             String formattedDateTime = now.format(formatter);
 
             String videoUrl = buildVideoUrl(url, getPorta(), getToken());
+            System.out.println(videoUrl);
             String outputFilePath = dir + File.separator + "video_" + formattedDateTime + ".mp4";
             List<String> command = buildFfmpegCommand(videoUrl, duracao, outputFilePath);
 
@@ -181,42 +259,6 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
             process.destroy();
             System.out.println("Gravação finalizada.");
         }
-    }
-
-    /**
-     * Indica se a gravação contínua está em andamento no momento.
-     */
-    public boolean isGravando() {
-        return recordingThread != null && recordingThread.isAlive();
-    }
-
-    /**
-     * Inicia a gravação contínua em background, usando os valores atuais
-     * (definidos via ConfigDialog/getters). Não faz nada se já estiver gravando.
-     *
-     * @param aoFinalizar chamado (fora da EDT) quando o laço de gravação terminar,
-     *                    seja por erro seja por chamada a {@link #pararGravacao()}.
-     */
-    public void iniciarGravacao(Runnable aoFinalizar) {
-        if (isGravando()) {
-            return;
-        }
-        gravando = true;
-        recordingThread = new Thread(() -> {
-            startContinuousRecording(getTempo(), getDir(), getUrl());
-            if (aoFinalizar != null) {
-                aoFinalizar.run();
-            }
-        });
-        recordingThread.start();
-    }
-
-    /**
-     * Interrompe a gravação contínua e encerra imediatamente o processo do ffmpeg em andamento.
-     */
-    public void pararGravacao() {
-        gravando = false;
-        stopRecording();
     }
 
     /**

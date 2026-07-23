@@ -31,18 +31,17 @@ public class IpSecurityCam {
             Logger.getLogger(IpSecurityCam.class.getName()).log(Level.SEVERE, null, ex);
         }
 
-        // Garante que o processo de gravação seja encerrado ao fechar a aplicação
-        Runtime.getRuntime().addShutdownHook(new Thread(JfIpSecurityCam::stopRecording));
-
         java.awt.EventQueue.invokeLater(() -> {
-            // JfIpSecurityCam deixou de ser a tela inicial: agora só guarda o
-            // estado/lógica de gravação, usado pelo menu da tela de vídeos.
+            // JfIpSecurityCam deixou de ser a tela inicial: agora só guarda a pasta
+            // base e a lista de câmeras configuradas, usadas pelo menu da tela de vídeos.
+            // Encerrar as gravações em andamento é responsabilidade do fechamento da
+            // VideoListFrame (windowClosing), que conhece a lista de câmeras ativas.
             JfIpSecurityCam gravador = new JfIpSecurityCam();
             gravador.carregarConfiguracaoSalva();
 
             if (!gravador.isConfigurado()) {
-                ConfigDialog dialogInicial = new ConfigDialog(null, gravador,
-                        "Nenhuma pasta de vídeos configurada. Configure a pasta e os dados da câmera para continuar.");
+                CameraManagerDialog dialogInicial = new CameraManagerDialog(null, gravador,
+                        "Nenhuma pasta de vídeos configurada. Configure a pasta base e adicione ao menos uma câmera para continuar.");
                 dialogInicial.setVisible(true);
 
                 if (!gravador.isConfigurado()) {

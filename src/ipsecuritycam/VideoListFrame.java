@@ -10,9 +10,11 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
@@ -31,6 +33,7 @@ import javax.swing.JSlider;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import uk.co.caprica.vlcj.player.base.MediaPlayer;
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter;
 import uk.co.caprica.vlcj.player.component.EmbeddedMediaPlayerComponent;
@@ -41,6 +44,8 @@ import uk.co.caprica.vlcj.player.component.EmbeddedMediaPlayerComponent;
  * exibição e captura de tela.
  */
 public class VideoListFrame extends JFrame {
+
+    private static final String TODAS_CAMERAS = "Todas as câmeras";
 
     private String diretorioVideos;
     private final JfIpSecurityCam gravador;
@@ -57,10 +62,15 @@ public class VideoListFrame extends JFrame {
     private JButton btnIniciarGravacao;
     private JButton btnPararGravacao;
     private File videoAtual;
+    private boolean emAoVivo;
+    private List<Camera> cameras = new ArrayList<>();
+    private final Timer timerStatus;
+    private JComboBox<String> comboFiltroCamera;
 
     public VideoListFrame(String diretorioVideos, JfIpSecurityCam gravador) {
         this.diretorioVideos = diretorioVideos;
         this.gravador = gravador;
+        this.cameras = gravador.listarCameras();
         setTitle("Vídeos Salvos");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1000, 650);
@@ -72,61 +82,103 @@ public class VideoListFrame extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                timerStatus.stop();
                 mediaPlayerComponent.mediaPlayer().controls().stop();
                 mediaPlayerComponent.release();
-                gravador.pararGravacao();
+                for (Camera c : cameras) {
+                    c.pararGravacao();
+                }
             }
         });
+        // O estado de gravação muda de forma assíncrona (ex: câmera falhando sozinha),
+        // então atualiza o indicador periodicamente enquanto a janela está aberta.
+        timerStatus = new Timer(2000, e -> atualizarStatusGravacao());
+        timerStatus.start();
     }
 
     private JMenuBar criarMenuBar() {
         JMenuBar menuBar = new JMenuBar();
         JMenu menuGravacao = new JMenu("Gravação");
 
-        itemIniciarGravacao = new JMenuItem("Iniciar Gravação");
+        itemIniciarGravacao = new JMenuItem("Iniciar Todas as Gravações");
         itemIniciarGravacao.addActionListener(e -> iniciarGravacao());
         menuGravacao.add(itemIniciarGravacao);
 
-        itemPararGravacao = new JMenuItem("Parar Gravação");
+        itemPararGravacao = new JMenuItem("Parar Todas as Gravações");
         itemPararGravacao.addActionListener(e -> pararGravacao());
         menuGravacao.add(itemPararGravacao);
 
         menuGravacao.addSeparator();
 
-        JMenuItem itemConfiguracoes = new JMenuItem("Configurações...");
-        itemConfiguracoes.addActionListener(e -> abrirConfiguracoes());
+        JMenuItem itemConfiguracoes = new JMenuItem("Gerenciar Câmeras...");
+        itemConfiguracoes.addActionListener(e -> abrirGerenciadorCameras());
         menuGravacao.add(itemConfiguracoes);
 
         menuBar.add(menuGravacao);
         return menuBar;
     }
 
-    private void abrirConfiguracoes() {
-        ConfigDialog dialog = new ConfigDialog(this, gravador);
+    private void abrirGerenciadorCameras() {
+        CameraManagerDialog dialog = new CameraManagerDialog(this, gravador);
         dialog.setVisible(true);
-        // A pasta pode ter mudado nas Configurações: atualiza a lista para refletir a pasta atual.
+        // A pasta base e/ou as câmeras podem ter mudado: atualiza tudo.
         diretorioVideos = gravador.getDir();
+        cameras = gravador.listarCameras();
+        atualizarComboFiltro();
         carregarVideos();
+        atualizarStatusGravacao();
+    }
+
+    /**
+     * Recarrega as opções do filtro de câmera (combo acima da lista de vídeos),
+     * mantendo a seleção atual quando ainda existir entre as câmeras configuradas.
+     */
+    private void atualizarComboFiltro() {
+        Object selecionadoAntes = comboFiltroCamera.getSelectedItem();
+        comboFiltroCamera.removeAllItems();
+        comboFiltroCamera.addItem(TODAS_CAMERAS);
+        for (Camera c : cameras) {
+            comboFiltroCamera.addItem(c.getNome());
+        }
+        for (int i = 0; i < comboFiltroCamera.getItemCount(); i++) {
+            if (comboFiltroCamera.getItemAt(i).equals(selecionadoAntes)) {
+                comboFiltroCamera.setSelectedIndex(i);
+                return;
+            }
+        }
+        comboFiltroCamera.setSelectedIndex(0);
     }
 
     private void iniciarGravacao() {
-        gravador.iniciarGravacao(() -> SwingUtilities.invokeLater(this::atualizarStatusGravacao));
+        if (cameras.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Nenhuma câmera configurada. Use \"Gerenciar Câmeras...\" para adicionar uma.", "Iniciar Gravação", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        for (Camera c : cameras) {
+            c.iniciarGravacao(gravador.getDir(), () -> SwingUtilities.invokeLater(this::atualizarStatusGravacao));
+        }
         atualizarStatusGravacao();
     }
 
     private void pararGravacao() {
-        gravador.pararGravacao();
+        for (Camera c : cameras) {
+            c.pararGravacao();
+        }
         atualizarStatusGravacao();
     }
 
     private void atualizarStatusGravacao() {
-        boolean gravando = gravador.isGravando();
-        itemIniciarGravacao.setEnabled(!gravando);
-        itemPararGravacao.setEnabled(gravando);
-        btnIniciarGravacao.setEnabled(!gravando);
-        btnPararGravacao.setEnabled(gravando);
-        labelStatusGravacao.setText(gravando ? "● Gravando" : "○ Gravação parada");
-        labelStatusGravacao.setForeground(gravando ? new java.awt.Color(200, 0, 0) : java.awt.Color.GRAY);
+        long gravando = cameras.stream().filter(Camera::isGravando).count();
+        boolean algumaGravando = gravando > 0;
+        itemIniciarGravacao.setEnabled(!cameras.isEmpty());
+        itemPararGravacao.setEnabled(algumaGravando);
+        btnIniciarGravacao.setEnabled(!cameras.isEmpty());
+        btnPararGravacao.setEnabled(algumaGravando);
+        String texto = cameras.isEmpty()
+                ? "○ Nenhuma câmera configurada"
+                : (algumaGravando ? "● " + gravando + "/" + cameras.size() + " câmera(s) gravando" : "○ Gravação parada");
+        labelStatusGravacao.setText(texto);
+        labelStatusGravacao.setForeground(algumaGravando ? new java.awt.Color(200, 0, 0) : java.awt.Color.GRAY);
     }
 
     private void initUi() {
@@ -149,9 +201,9 @@ public class VideoListFrame extends JFrame {
         JScrollPane scrollLista = new JScrollPane(listaVideos);
         scrollLista.setPreferredSize(new Dimension(280, 0));
 
-        btnIniciarGravacao = new JButton("Iniciar Gravação");
+        btnIniciarGravacao = new JButton("Iniciar Todas");
         btnIniciarGravacao.addActionListener(e -> iniciarGravacao());
-        btnPararGravacao = new JButton("Parar Gravação");
+        btnPararGravacao = new JButton("Parar Todas");
         btnPararGravacao.addActionListener(e -> pararGravacao());
 
         JButton btnAtualizar = new JButton("Atualizar lista");
@@ -164,7 +216,16 @@ public class VideoListFrame extends JFrame {
         painelBotoesLista.add(btnAtualizar);
         painelBotoesLista.add(btnReproduzir);
 
+        comboFiltroCamera = new JComboBox<>();
+        comboFiltroCamera.addActionListener(e -> carregarVideos());
+        atualizarComboFiltro();
+        JPanel painelFiltro = new JPanel(new BorderLayout(4, 4));
+        painelFiltro.setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        painelFiltro.add(new JLabel("Câmera:"), BorderLayout.WEST);
+        painelFiltro.add(comboFiltroCamera, BorderLayout.CENTER);
+
         JPanel painelEsquerdo = new JPanel(new BorderLayout());
+        painelEsquerdo.add(painelFiltro, BorderLayout.NORTH);
         painelEsquerdo.add(scrollLista, BorderLayout.CENTER);
         painelEsquerdo.add(painelBotoesLista, BorderLayout.SOUTH);
 
@@ -233,6 +294,9 @@ public class VideoListFrame extends JFrame {
         JButton btnScreenshot = new JButton("Captura de tela");
         btnScreenshot.addActionListener(e -> capturarTela());
 
+        JButton btnAoVivo = new JButton("Ver Ao Vivo");
+        btnAoVivo.addActionListener(e -> verAoVivo());
+
         JPanel painelBotoes = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 8));
         painelBotoes.add(btnRetroceder);
         painelBotoes.add(btnPlayPause);
@@ -240,24 +304,53 @@ public class VideoListFrame extends JFrame {
         painelBotoes.add(new JLabel("Velocidade:"));
         painelBotoes.add(comboVelocidade);
         painelBotoes.add(btnScreenshot);
+        painelBotoes.add(btnAoVivo);
 
         painel.add(painelSlider);
         painel.add(painelBotoes);
         return painel;
     }
 
+    /**
+     * Varre a pasta base em busca de vídeos: tanto arquivos soltos nela (gravações
+     * antigas, de antes de existir subpasta por câmera) quanto os que estão dentro
+     * de cada subpasta de câmera (um nível de profundidade).
+     */
     private void carregarVideos() {
         listModel.clear();
-        File dir = new File(diretorioVideos);
-        File[] arquivos = dir.listFiles((d, nome) -> nome.toLowerCase().endsWith(".mp4"));
-        if (arquivos != null) {
-            Arrays.sort(arquivos, Comparator.comparingLong(File::lastModified).reversed());
-            for (File f : arquivos) {
-                listModel.addElement(f);
+        File base = new File(diretorioVideos);
+        List<File> todos = new ArrayList<>();
+
+        String filtro = comboFiltroCamera != null ? (String) comboFiltroCamera.getSelectedItem() : TODAS_CAMERAS;
+        boolean todasAsCameras = filtro == null || TODAS_CAMERAS.equals(filtro);
+        Camera cameraFiltrada = todasAsCameras ? null
+                : cameras.stream().filter(c -> c.getNome().equals(filtro)).findFirst().orElse(null);
+
+        File[] itensBase = base.listFiles();
+        if (itensBase != null) {
+            for (File item : itensBase) {
+                if (item.isDirectory()) {
+                    // Com filtro ativo, só entra na subpasta da câmera escolhida.
+                    if (cameraFiltrada != null && !item.getName().equalsIgnoreCase(cameraFiltrada.nomePasta())) {
+                        continue;
+                    }
+                    File[] videosDaCamera = item.listFiles((d, nome) -> nome.toLowerCase().endsWith(".mp4"));
+                    if (videosDaCamera != null) {
+                        todos.addAll(Arrays.asList(videosDaCamera));
+                    }
+                } else if (todasAsCameras && item.getName().toLowerCase().endsWith(".mp4")) {
+                    // Arquivos soltos na pasta base (gravações antigas, sem câmera) só aparecem sem filtro.
+                    todos.add(item);
+                }
             }
         }
+        todos.sort(Comparator.comparingLong(File::lastModified).reversed());
+        for (File f : todos) {
+            listModel.addElement(f);
+        }
         if (listModel.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Nenhum vídeo encontrado em:\n" + diretorioVideos, "Vídeos Salvos", JOptionPane.INFORMATION_MESSAGE);
+            String descricao = todasAsCameras ? diretorioVideos : (diretorioVideos + " (câmera: " + filtro + ")");
+            JOptionPane.showMessageDialog(this, "Nenhum vídeo encontrado em:\n" + descricao, "Vídeos Salvos", JOptionPane.INFORMATION_MESSAGE);
         }
     }
 
@@ -267,9 +360,41 @@ public class VideoListFrame extends JFrame {
             JOptionPane.showMessageDialog(this, "Selecione um vídeo na lista.", "Nenhum vídeo selecionado", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        emAoVivo = false;
         videoAtual = selecionado;
         setTitle("Vídeos Salvos - " + selecionado.getName());
         mediaPlayerComponent.mediaPlayer().media().play(selecionado.getAbsolutePath());
+        btnPlayPause.setText("Pausar");
+    }
+
+    /**
+     * Abre o stream ao vivo da câmera no player, sem afetar a gravação em andamento
+     * (o ffmpeg da gravação e o player usam conexões HTTP independentes com a câmera).
+     */
+    private void verAoVivo() {
+        if (cameras.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Nenhuma câmera configurada. Use \"Gerenciar Câmeras...\" para adicionar uma.", "Ver Ao Vivo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        Camera escolhida;
+        if (cameras.size() == 1) {
+            escolhida = cameras.get(0);
+        } else {
+            String[] nomes = cameras.stream().map(Camera::getNome).toArray(String[]::new);
+            String nomeEscolhido = (String) JOptionPane.showInputDialog(this, "Escolha a câmera:", "Ver Ao Vivo",
+                    JOptionPane.QUESTION_MESSAGE, null, nomes, nomes[0]);
+            if (nomeEscolhido == null) {
+                return;
+            }
+            escolhida = cameras.stream().filter(c -> c.getNome().equals(nomeEscolhido)).findFirst().orElse(null);
+            if (escolhida == null) {
+                return;
+            }
+        }
+        emAoVivo = true;
+        videoAtual = null;
+        setTitle("Vídeos Salvos - Ao vivo (" + escolhida.getNome() + ")");
+        mediaPlayerComponent.mediaPlayer().media().play(escolhida.obterUrlAoVivo());
         btnPlayPause.setText("Pausar");
     }
 
@@ -302,7 +427,7 @@ public class VideoListFrame extends JFrame {
     }
 
     private void capturarTela() {
-        if (videoAtual == null) {
+        if (videoAtual == null && !emAoVivo) {
             JOptionPane.showMessageDialog(this, "Reproduza um vídeo antes de capturar a tela.", "Nenhum vídeo em reprodução", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -320,7 +445,11 @@ public class VideoListFrame extends JFrame {
         }
     }
 
-    private static class VideoCellRenderer extends DefaultListCellRenderer {
+    /**
+     * Classe interna (não estática) para poder ler {@code diretorioVideos} atualizado
+     * a cada renderização e assim identificar corretamente a subpasta/câmera de cada vídeo.
+     */
+    private class VideoCellRenderer extends DefaultListCellRenderer {
 
         private final SimpleDateFormat formato = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
 
@@ -329,7 +458,11 @@ public class VideoListFrame extends JFrame {
             super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
             if (value instanceof File) {
                 File f = (File) value;
-                setText("<html>" + f.getName() + "<br><small>" + formato.format(new Date(f.lastModified())) + "</small></html>");
+                File pastaPai = f.getParentFile();
+                String nomePastaBase = new File(diretorioVideos).getName();
+                String camera = (pastaPai != null && !pastaPai.getName().equalsIgnoreCase(nomePastaBase)) ? pastaPai.getName() : null;
+                String prefixoCamera = camera != null ? ("<b>" + camera + "</b> — ") : "";
+                setText("<html>" + prefixoCamera + f.getName() + "<br><small>" + formato.format(new Date(f.lastModified())) + "</small></html>");
             }
             return this;
         }
