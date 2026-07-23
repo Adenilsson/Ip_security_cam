@@ -21,6 +21,9 @@ import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -39,7 +42,8 @@ import uk.co.caprica.vlcj.player.component.EmbeddedMediaPlayerComponent;
  */
 public class VideoListFrame extends JFrame {
 
-    private final String diretorioVideos;
+    private String diretorioVideos;
+    private final JfIpSecurityCam gravador;
     private final DefaultListModel<File> listModel = new DefaultListModel<>();
     private final JList<File> listaVideos = new JList<>(listModel);
     private final EmbeddedMediaPlayerComponent mediaPlayerComponent = new EmbeddedMediaPlayerComponent();
@@ -47,27 +51,90 @@ public class VideoListFrame extends JFrame {
     private final JComboBox<Double> comboVelocidade = new JComboBox<>(new Double[]{0.5, 1.0, 1.25, 1.5, 2.0});
     private final JSlider sliderPosicao = new JSlider(0, 1000, 0);
     private final JLabel labelTempo = new JLabel("00:00 / 00:00");
+    private final JLabel labelStatusGravacao = new JLabel("○ Gravação parada");
+    private JMenuItem itemIniciarGravacao;
+    private JMenuItem itemPararGravacao;
+    private JButton btnIniciarGravacao;
+    private JButton btnPararGravacao;
     private File videoAtual;
 
-    public VideoListFrame(String diretorioVideos) {
+    public VideoListFrame(String diretorioVideos, JfIpSecurityCam gravador) {
         this.diretorioVideos = diretorioVideos;
+        this.gravador = gravador;
         setTitle("Vídeos Salvos");
-        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1000, 650);
         setLocationRelativeTo(null);
+        setJMenuBar(criarMenuBar());
         initUi();
         carregarVideos();
+        atualizarStatusGravacao();
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
                 mediaPlayerComponent.mediaPlayer().controls().stop();
                 mediaPlayerComponent.release();
+                gravador.pararGravacao();
             }
         });
     }
 
+    private JMenuBar criarMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
+        JMenu menuGravacao = new JMenu("Gravação");
+
+        itemIniciarGravacao = new JMenuItem("Iniciar Gravação");
+        itemIniciarGravacao.addActionListener(e -> iniciarGravacao());
+        menuGravacao.add(itemIniciarGravacao);
+
+        itemPararGravacao = new JMenuItem("Parar Gravação");
+        itemPararGravacao.addActionListener(e -> pararGravacao());
+        menuGravacao.add(itemPararGravacao);
+
+        menuGravacao.addSeparator();
+
+        JMenuItem itemConfiguracoes = new JMenuItem("Configurações...");
+        itemConfiguracoes.addActionListener(e -> abrirConfiguracoes());
+        menuGravacao.add(itemConfiguracoes);
+
+        menuBar.add(menuGravacao);
+        return menuBar;
+    }
+
+    private void abrirConfiguracoes() {
+        ConfigDialog dialog = new ConfigDialog(this, gravador);
+        dialog.setVisible(true);
+        // A pasta pode ter mudado nas Configurações: atualiza a lista para refletir a pasta atual.
+        diretorioVideos = gravador.getDir();
+        carregarVideos();
+    }
+
+    private void iniciarGravacao() {
+        gravador.iniciarGravacao(() -> SwingUtilities.invokeLater(this::atualizarStatusGravacao));
+        atualizarStatusGravacao();
+    }
+
+    private void pararGravacao() {
+        gravador.pararGravacao();
+        atualizarStatusGravacao();
+    }
+
+    private void atualizarStatusGravacao() {
+        boolean gravando = gravador.isGravando();
+        itemIniciarGravacao.setEnabled(!gravando);
+        itemPararGravacao.setEnabled(gravando);
+        btnIniciarGravacao.setEnabled(!gravando);
+        btnPararGravacao.setEnabled(gravando);
+        labelStatusGravacao.setText(gravando ? "● Gravando" : "○ Gravação parada");
+        labelStatusGravacao.setForeground(gravando ? new java.awt.Color(200, 0, 0) : java.awt.Color.GRAY);
+    }
+
     private void initUi() {
         setLayout(new BorderLayout());
+
+        JPanel painelTopo = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
+        painelTopo.add(labelStatusGravacao);
+        add(painelTopo, BorderLayout.NORTH);
 
         listaVideos.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         listaVideos.setCellRenderer(new VideoCellRenderer());
@@ -82,11 +149,18 @@ public class VideoListFrame extends JFrame {
         JScrollPane scrollLista = new JScrollPane(listaVideos);
         scrollLista.setPreferredSize(new Dimension(280, 0));
 
+        btnIniciarGravacao = new JButton("Iniciar Gravação");
+        btnIniciarGravacao.addActionListener(e -> iniciarGravacao());
+        btnPararGravacao = new JButton("Parar Gravação");
+        btnPararGravacao.addActionListener(e -> pararGravacao());
+
         JButton btnAtualizar = new JButton("Atualizar lista");
         btnAtualizar.addActionListener(e -> carregarVideos());
         JButton btnReproduzir = new JButton("Reproduzir selecionado");
         btnReproduzir.addActionListener(e -> reproduzirSelecionado());
-        JPanel painelBotoesLista = new JPanel(new java.awt.GridLayout(2, 1));
+        JPanel painelBotoesLista = new JPanel(new java.awt.GridLayout(4, 1));
+        painelBotoesLista.add(btnIniciarGravacao);
+        painelBotoesLista.add(btnPararGravacao);
         painelBotoesLista.add(btnAtualizar);
         painelBotoesLista.add(btnReproduzir);
 

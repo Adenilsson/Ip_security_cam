@@ -1,12 +1,14 @@
 package ipsecuritycam;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.io.File;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
@@ -14,6 +16,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 
 /**
  * Tela de configurações da câmera (URL, porta, token, tempo de gravação e
@@ -29,15 +32,23 @@ public class ConfigDialog extends JDialog {
     private final JTextField campoDiretorio = new JTextField(20);
 
     public ConfigDialog(Frame owner, JfIpSecurityCam janelaPrincipal) {
+        this(owner, janelaPrincipal, null);
+    }
+
+    /**
+     * @param mensagemInicial se não for nula/vazia, é exibida em destaque no topo do
+     *                        diálogo (usado quando a aplicação ainda não foi configurada).
+     */
+    public ConfigDialog(Frame owner, JfIpSecurityCam janelaPrincipal, String mensagemInicial) {
         super(owner, "Configurações", true);
         this.janelaPrincipal = janelaPrincipal;
-        initUi();
+        initUi(mensagemInicial);
         preencherValoresAtuais();
         pack();
         setLocationRelativeTo(owner);
     }
 
-    private void initUi() {
+    private void initUi(String mensagemInicial) {
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         setResizable(false);
 
@@ -78,6 +89,15 @@ public class ConfigDialog extends JDialog {
         getContentPane().setLayout(new BorderLayout());
         getContentPane().add(painelCampos, BorderLayout.CENTER);
         getContentPane().add(painelBotoes, BorderLayout.SOUTH);
+
+        if (mensagemInicial != null && !mensagemInicial.trim().isEmpty()) {
+            JLabel labelMensagem = new JLabel("<html>" + mensagemInicial + "</html>", SwingConstants.CENTER);
+            labelMensagem.setOpaque(true);
+            labelMensagem.setBackground(new Color(255, 244, 204));
+            labelMensagem.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+            getContentPane().add(labelMensagem, BorderLayout.NORTH);
+        }
+
         setMinimumSize(new Dimension(420, 260));
     }
 
@@ -135,6 +155,7 @@ public class ConfigDialog extends JDialog {
             diretorio.mkdirs();
         }
 
+        janelaPrincipal.salvarConfiguracao();
         janelaPrincipal.sincronizarCamposComEstado();
         dispose();
     }

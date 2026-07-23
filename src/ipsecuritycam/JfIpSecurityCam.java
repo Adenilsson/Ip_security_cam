@@ -12,10 +12,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.prefs.Preferences;
 import javax.swing.JFileChooser;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -28,10 +26,58 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     private String porta="";
     private String token="";
     private int tempo=60;
-    private String dir="C:\\Users\\Public\\Videos\\ipSecurity-video";
+    // Vazio até o usuário configurar (ou até ser carregado de uma execução anterior).
+    // isConfigurado() usa isso para decidir se a tela de Configurações deve aparecer no início.
+    private String dir="";
     private static Process process; // Variável para armazenar o processo
     private Thread recordingThread; // Thread da gravação contínua em andamento
     public String url = "192.168.15.4";
+
+    private static final String PREF_DIR = "dir";
+    private static final String PREF_URL = "url";
+    private static final String PREF_PORTA = "porta";
+    private static final String PREF_TOKEN = "token";
+    private static final String PREF_TEMPO = "tempo";
+
+    private static Preferences prefs() {
+        return Preferences.userNodeForPackage(JfIpSecurityCam.class);
+    }
+
+    /**
+     * @return true se já existe uma pasta de vídeos configurada.
+     */
+    public boolean isConfigurado() {
+        return dir != null && !dir.trim().isEmpty();
+    }
+
+    /**
+     * Carrega a configuração salva de uma execução anterior, se existir.
+     * Se nunca foi configurado, o estado permanece com {@link #isConfigurado()} retornando false.
+     */
+    public void carregarConfiguracaoSalva() {
+        Preferences p = prefs();
+        String dirSalvo = p.get(PREF_DIR, "");
+        if (dirSalvo == null || dirSalvo.trim().isEmpty()) {
+            return;
+        }
+        this.dir = dirSalvo;
+        this.url = p.get(PREF_URL, this.url);
+        this.porta = p.get(PREF_PORTA, this.porta);
+        this.token = p.get(PREF_TOKEN, this.token);
+        this.tempo = p.getInt(PREF_TEMPO, this.tempo);
+    }
+
+    /**
+     * Persiste a configuração atual para ser reaproveitada na próxima execução.
+     */
+    public void salvarConfiguracao() {
+        Preferences p = prefs();
+        p.put(PREF_DIR, dir == null ? "" : dir);
+        p.put(PREF_URL, url == null ? "" : url);
+        p.put(PREF_PORTA, porta == null ? "" : porta);
+        p.put(PREF_TOKEN, token == null ? "" : token);
+        p.putInt(PREF_TEMPO, tempo);
+    }
 
     private static String buildVideoUrl(String url, String porta, String token) {
         String portaEfetiva = (porta == null || porta.trim().isEmpty()) ? "8080" : porta.trim();
@@ -130,46 +176,55 @@ public class JfIpSecurityCam extends javax.swing.JFrame {
     
     // Método para finalizar a gravação
     public static void stopRecording() {
-       
+
         if (process != null) {
             process.destroy();
             System.out.println("Gravação finalizada.");
         }
     }
-    
+
+    /**
+     * Indica se a gravação contínua está em andamento no momento.
+     */
+    public boolean isGravando() {
+        return recordingThread != null && recordingThread.isAlive();
+    }
+
+    /**
+     * Inicia a gravação contínua em background, usando os valores atuais
+     * (definidos via ConfigDialog/getters). Não faz nada se já estiver gravando.
+     *
+     * @param aoFinalizar chamado (fora da EDT) quando o laço de gravação terminar,
+     *                    seja por erro seja por chamada a {@link #pararGravacao()}.
+     */
+    public void iniciarGravacao(Runnable aoFinalizar) {
+        if (isGravando()) {
+            return;
+        }
+        gravando = true;
+        recordingThread = new Thread(() -> {
+            startContinuousRecording(getTempo(), getDir(), getUrl());
+            if (aoFinalizar != null) {
+                aoFinalizar.run();
+            }
+        });
+        recordingThread.start();
+    }
+
+    /**
+     * Interrompe a gravação contínua e encerra imediatamente o processo do ffmpeg em andamento.
+     */
+    public void pararGravacao() {
+        gravando = false;
+        stopRecording();
+    }
+
     /**
      * Creates new form JfIpSecurityCam
      */
     public JfIpSecurityCam() {
         initComponents();
         btn_para.setEnabled(false);
-        setJMenuBar(criarMenuBar());
-    }
-
-    private JMenuBar criarMenuBar() {
-        JMenuBar menuBar = new JMenuBar();
-        JMenu menuOpcoes = new JMenu("Opções");
-
-        JMenuItem itemConfiguracoes = new JMenuItem("Configurações");
-        itemConfiguracoes.addActionListener(e -> abrirConfiguracoes());
-        menuOpcoes.add(itemConfiguracoes);
-
-        JMenuItem itemVideos = new JMenuItem("Vídeos Salvos");
-        itemVideos.addActionListener(e -> abrirVideosSalvos());
-        menuOpcoes.add(itemVideos);
-
-        menuBar.add(menuOpcoes);
-        return menuBar;
-    }
-
-    private void abrirConfiguracoes() {
-        ConfigDialog dialog = new ConfigDialog(this, this);
-        dialog.setVisible(true);
-    }
-
-    private void abrirVideosSalvos() {
-        VideoListFrame frame = new VideoListFrame(getDir());
-        frame.setVisible(true);
     }
 
     /**

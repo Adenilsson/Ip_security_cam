@@ -35,9 +35,31 @@ public class IpSecurityCam {
         Runtime.getRuntime().addShutdownHook(new Thread(JfIpSecurityCam::stopRecording));
 
         java.awt.EventQueue.invokeLater(() -> {
-            JfIpSecurityCam cam = new JfIpSecurityCam();
-            criarDiretorioSeNecessario(cam.getDir());
-            cam.setVisible(true);
+            // JfIpSecurityCam deixou de ser a tela inicial: agora só guarda o
+            // estado/lógica de gravação, usado pelo menu da tela de vídeos.
+            JfIpSecurityCam gravador = new JfIpSecurityCam();
+            gravador.carregarConfiguracaoSalva();
+
+            if (!gravador.isConfigurado()) {
+                ConfigDialog dialogInicial = new ConfigDialog(null, gravador,
+                        "Nenhuma pasta de vídeos configurada. Configure a pasta e os dados da câmera para continuar.");
+                dialogInicial.setVisible(true);
+
+                if (!gravador.isConfigurado()) {
+                    javax.swing.JOptionPane.showMessageDialog(null,
+                            "É necessário configurar a pasta de vídeos para usar o aplicativo.",
+                            "Configuração necessária", javax.swing.JOptionPane.WARNING_MESSAGE);
+                    // Sem essa chamada a JVM ficaria viva "pendurada": a thread do AWT
+                    // segue rodando mesmo sem nenhuma janela aberta.
+                    System.exit(0);
+                    return;
+                }
+            }
+
+            criarDiretorioSeNecessario(gravador.getDir());
+
+            VideoListFrame telaPrincipal = new VideoListFrame(gravador.getDir(), gravador);
+            telaPrincipal.setVisible(true);
         });
     }
 
